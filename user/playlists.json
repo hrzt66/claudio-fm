@@ -1,0 +1,349 @@
+[
+  {
+    "name": "Focus",
+    "source": "local",
+    "tracks": [
+      {
+        "title": "Soft Static",
+        "artist": "Local Adapter",
+        "previewUrl": "",
+        "sourceUrl": ""
+      }
+    ]
+  },
+  {
+    "name": "喜欢",
+    "source": "local",
+    "tracks": [
+      {
+        "title": "世界赠予我的",
+        "artist": "王菲",
+        "previewUrl": "",
+        "sourceUrl": ""
+      },
+      {
+        "title": "一程山路",
+        "artist": "毛不易",
+        "previewUrl": "",
+        "sourceUrl": ""
+      },
+      {
+        "title": "我不难过",
+        "artist": "孙燕姿",
+        "previewUrl": "",
+        "sourceUrl": ""
+      },
+      {
+        "title": "淘汰",
+        "artist": "陈奕迅",
+        "previewUrl": "",
+        "sourceUrl": ""
+      },
+      {
+        "title": "开始懂了",
+        "artist": "孙燕姿",
+        "previewUrl": "",
+        "sourceUrl": ""
+      },
+      {
+        "title": "我们",
+        "artist": "陈奕迅",
+        "previewUrl": "",
+        "sourceUrl": ""
+      },
+      {
+        "title": "Anchor",
+        "artist": "Novo Amor",
+        "previewUrl": "",
+        "sourceUrl": ""
+      },
+      {
+        "title": "我知道",
+        "artist": "BY2",
+        "previewUrl": "",
+        "sourceUrl": ""
+      },
+      {
+        "title": "用背脊唱情歌",
+        "artist": "林家谦",
+        "previewUrl": "",
+        "sourceUrl": ""
+      },
+      {
+        "title": "孤独患者",
+        "artist": "陈奕迅",
+        "previewUrl": "",
+        "sourceUrl": ""
+      },
+      {
+        "title": "十年",
+        "artist": "陈奕迅",
+        "previewUrl": "",
+        "sourceUrl": ""
+      },
+      {
+        "title": "富士山下",
+        "artist": "陈奕迅",
+        "previewUrl": "",
+        "sourceUrl": ""
+      },
+      {
+        "title": "隔墙有耳",
+        "artist": "张天赋",
+        "previewUrl": "",
+        "sourceUrl": ""
+      },
+      {
+        "title": "Bottom Of Your Boots",
+        "artist": "Ella Langley",
+        "previewUrl": "",
+        "sourceUrl": ""
+      },
+      {
+        "title": "遇见",
+        "artist": "孙燕姿",
+        "previewUrl": "",
+        "sourceUrl": ""
+      },
+      {
+        "title": "可惜没如果",
+        "artist": "林俊杰",
+        "previewUrl": "",
+        "sourceUrl": ""
+      },
+      {
+        "title": "特别的人",
+        "artist": "方大同",
+        "previewUrl": "",
+        "sourceUrl": ""
+      },
+      {
+        "title": "爱爱爱",
+        "artist": "方大同",
+        "previewUrl": "",
+        "sourceUrl": ""
+      },
+      {
+        "title": "她说",
+        "artist": "林俊杰",
+        "previewUrl": "",
+        "sourceUrl": ""
+      },
+      {
+        "title": "爱情转移",
+        "artist": "陈奕迅",
+        "previewUrl": "",
+        "sourceUrl": ""
+      },
+      {
+        "title": "我怀念的",
+        "artist": "孙燕姿",
+        "previewUrl": "",
+        "sourceUrl": ""
+      },
+      {
+        "title": "七里香",
+        "artist": "周杰伦",
+        "previewUrl": "",
+        "sourceUrl": ""
+      },
+      {
+        "title": "搁浅",
+        "artist": "周杰伦",
+        "previewUrl": "",
+        "sourceUrl": ""
+      },
+      {
+        "title": "二十二",
+        "artist": "陶喆",
+        "previewUrl": "",
+        "sourceUrl": ""
+      },
+      {
+        "title": "最佳损友",
+        "artist": "陈奕迅",
+        "previewUrl": "",
+        "sourceUrl": ""
+      },
+      {
+        "title": "K歌之王 AIR (Night Version)",
+        "artist": "陈奕迅",
+        "previewUrl": "",
+        "sourceUrl": ""
+      },
+      {
+        "title": "落花流水",
+        "artist": "陈奕迅",
+        "previewUrl": "",
+        "sourceUrl": ""
+      },
+      {
+        "title": "旁若无人",
+        "artist": "陈柏宇",
+        "previewUrl": "",
+        "sourceUrl": ""
+      }
+    ]
+  },
+    {
+      "name": "Focus",
+      "source": "local",
+      "tracks": [
+        { "title": "Soft Static", "artist": "Local Adapter", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Weightless", "artist": "Marconi Union", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Experience", "artist": "Ludovico Einaudi", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Time", "artist": "Hans Zimmer", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Nuvole Bianche", "artist": "Ludovico Einaudi", "previewUrl": "", "sourceUrl": "" },
+        { "title": "River Flows In You", "artist": "Yiruma", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Kiss The Rain", "artist": "Yiruma", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Daylight", "artist": "Joakim Karud", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Snowfall", "artist": "Øneheart", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Sunset Lover", "artist": "Petit Biscuit", "previewUrl": "", "sourceUrl": "" }
+      ]
+    },
+    {
+      "name": "Sleep",
+      "source": "local",
+      "tracks": [
+        { "title": "Night Trouble", "artist": "Petit Biscuit", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Dream 3", "artist": "Max Richter", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Clair de Lune", "artist": "Debussy", "previewUrl": "", "sourceUrl": "" },
+        { "title": "One Summer’s Day", "artist": "Joe Hisaishi", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Canon in D", "artist": "Pachelbel", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Aruarian Dance", "artist": "Nujabes", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Bloom", "artist": "ODESZA", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Cold Air", "artist": "A Himitsu", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Stay Alive", "artist": "Jose Gonzalez", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Moonlight", "artist": "XXXTENTACION", "previewUrl": "", "sourceUrl": "" }
+      ]
+    },
+    {
+      "name": "Workout",
+      "source": "local",
+      "tracks": [
+        { "title": "Believer", "artist": "Imagine Dragons", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Stronger", "artist": "Kanye West", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Titanium", "artist": "David Guetta", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Animals", "artist": "Martin Garrix", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Radioactive", "artist": "Imagine Dragons", "previewUrl": "", "sourceUrl": "" },
+        { "title": "POWER", "artist": "Kanye West", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Can’t Hold Us", "artist": "Macklemore", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Remember The Name", "artist": "Fort Minor", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Warriors", "artist": "Imagine Dragons", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Centuries", "artist": "Fall Out Boy", "previewUrl": "", "sourceUrl": "" }
+      ]
+    },
+    {
+      "name": "Late Night",
+      "source": "local",
+      "tracks": [
+        { "title": "After Dark", "artist": "Mr.Kitty", "previewUrl": "", "sourceUrl": "" },
+        { "title": "505", "artist": "Arctic Monkeys", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Slow Dancing In The Dark", "artist": "Joji", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Do I Wanna Know?", "artist": "Arctic Monkeys", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Sweater Weather", "artist": "The Neighbourhood", "previewUrl": "", "sourceUrl": "" },
+        { "title": "I Wanna Be Yours", "artist": "Arctic Monkeys", "previewUrl": "", "sourceUrl": "" },
+        { "title": "The Night We Met", "artist": "Lord Huron", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Lovely", "artist": "Billie Eilish", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Apocalypse", "artist": "Cigarettes After Sex", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Space Song", "artist": "Beach House", "previewUrl": "", "sourceUrl": "" }
+      ]
+    },
+    {
+      "name": "Road Trip",
+      "source": "local",
+      "tracks": [
+        { "title": "Life is a Highway", "artist": "Rascal Flatts", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Ride", "artist": "Twenty One Pilots", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Take Me Home, Country Roads", "artist": "John Denver", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Send Me On My Way", "artist": "Rusted Root", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Shut Up and Drive", "artist": "Rihanna", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Wake Me Up", "artist": "Avicii", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Castle on the Hill", "artist": "Ed Sheeran", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Adventure of a Lifetime", "artist": "Coldplay", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Holiday", "artist": "Green Day", "previewUrl": "", "sourceUrl": "" },
+        { "title": "On Top Of The World", "artist": "Imagine Dragons", "previewUrl": "", "sourceUrl": "" }
+      ]
+    },
+    {
+      "name": "Chinese Pop",
+      "source": "local",
+      "tracks": [
+        { "title": "晴天", "artist": "周杰伦", "previewUrl": "", "sourceUrl": "" },
+        { "title": "稻香", "artist": "周杰伦", "previewUrl": "", "sourceUrl": "" },
+        { "title": "夜曲", "artist": "周杰伦", "previewUrl": "", "sourceUrl": "" },
+        { "title": "演员", "artist": "薛之谦", "previewUrl": "", "sourceUrl": "" },
+        { "title": "消愁", "artist": "毛不易", "previewUrl": "", "sourceUrl": "" },
+        { "title": "后来", "artist": "刘若英", "previewUrl": "", "sourceUrl": "" },
+        { "title": "起风了", "artist": "买辣椒也用券", "previewUrl": "", "sourceUrl": "" },
+        { "title": "成都", "artist": "赵雷", "previewUrl": "", "sourceUrl": "" },
+        { "title": "小幸运", "artist": "田馥甄", "previewUrl": "", "sourceUrl": "" },
+        { "title": "平凡之路", "artist": "朴树", "previewUrl": "", "sourceUrl": "" }
+      ]
+    },
+    {
+      "name": "Anime",
+      "source": "local",
+      "tracks": [
+        { "title": "Gurenge", "artist": "LiSA", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Blue Bird", "artist": "Ikimonogakari", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Sparkle", "artist": "RADWIMPS", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Zenzenzense", "artist": "RADWIMPS", "previewUrl": "", "sourceUrl": "" },
+        { "title": "unravel", "artist": "TK", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Again", "artist": "YUI", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Kaikai Kitan", "artist": "Eve", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Idol", "artist": "YOASOBI", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Silhouette", "artist": "KANA-BOON", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Lemon", "artist": "米津玄师", "previewUrl": "", "sourceUrl": "" }
+      ]
+    },
+    {
+      "name": "Electronic",
+      "source": "local",
+      "tracks": [
+        { "title": "Faded", "artist": "Alan Walker", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Alone", "artist": "Alan Walker", "previewUrl": "", "sourceUrl": "" },
+        { "title": "The Spectre", "artist": "Alan Walker", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Clarity", "artist": "Zedd", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Lean On", "artist": "Major Lazer", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Unity", "artist": "TheFatRat", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Monody", "artist": "TheFatRat", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Heroes", "artist": "Alesso", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Levels", "artist": "Avicii", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Calling", "artist": "Sebastian Ingrosso", "previewUrl": "", "sourceUrl": "" }
+      ]
+    },
+    {
+      "name": "Jazz & Cafe",
+      "source": "local",
+      "tracks": [
+        { "title": "Fly Me To The Moon", "artist": "Frank Sinatra", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Take Five", "artist": "Dave Brubeck", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Feeling Good", "artist": "Nina Simone", "previewUrl": "", "sourceUrl": "" },
+        { "title": "What A Wonderful World", "artist": "Louis Armstrong", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Summertime", "artist": "Ella Fitzgerald", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Blue In Green", "artist": "Miles Davis", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Autumn Leaves", "artist": "Eric Clapton", "previewUrl": "", "sourceUrl": "" },
+        { "title": "At Last", "artist": "Etta James", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Hit The Road Jack", "artist": "Ray Charles", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Georgia On My Mind", "artist": "Ray Charles", "previewUrl": "", "sourceUrl": "" }
+      ]
+    },
+    {
+      "name": "Rock",
+      "source": "local",
+      "tracks": [
+        { "title": "Numb", "artist": "Linkin Park", "previewUrl": "", "sourceUrl": "" },
+        { "title": "In The End", "artist": "Linkin Park", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Bohemian Rhapsody", "artist": "Queen", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Smells Like Teen Spirit", "artist": "Nirvana", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Hotel California", "artist": "Eagles", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Zombie", "artist": "The Cranberries", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Creep", "artist": "Radiohead", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Dream On", "artist": "Aerosmith", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Thunderstruck", "artist": "AC/DC", "previewUrl": "", "sourceUrl": "" },
+        { "title": "Californication", "artist": "RHCP", "previewUrl": "", "sourceUrl": "" }
+      ]
+    }
+  ]
+

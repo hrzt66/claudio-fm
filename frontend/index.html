@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Memory FM, a private AI radio station for one listener.">
+    <title>Memory FM</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Inter:wght@400;500;600;700&family=Noto+Serif+SC:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./src/styles.css">
+  </head>
+  <body>
+    <div class="stage" id="appStage">
+      <div class="atmosphere atmosphere-blue"></div>
+      <div class="atmosphere atmosphere-cyan"></div>
+      <div class="atmosphere atmosphere-amber"></div>
+      <div class="stage-vignette"></div>
+
+      <div class="scan-intro" id="scanIntro" aria-hidden="true">
+        <span id="scanText">FM 87.6 — listening...</span>
+      </div>
+
+      <main class="radio-card is-entering" id="radioCard">
+        <section class="console" aria-label="Memory FM inscription">
+          <div class="console-top">
+            <div class="frequency" id="frequencyLabel">FM 87.6</div>
+            <div class="console-controls">
+              <div class="language-switch" id="languageSwitch" role="group" aria-label="Language">
+                <button class="language-switch-btn" type="button" data-language="zh">中文</button>
+                <button class="language-switch-btn" type="button" data-language="en">EN</button>
+              </div>
+              <time class="clock" id="clockDisplay">02:17</time>
+            </div>
+          </div>
+          <div class="inscription">
+            <div class="station-name" id="stationName">Memory FM</div>
+            <div class="broadcast-state" id="broadcastState">
+              <span class="live-dot"></span>
+              Mira · <span id="broadcastText">Ready</span>
+            </div>
+          </div>
+          <canvas class="header-wave" id="headerWave" aria-hidden="true"></canvas>
+          <div class="lyric-peek" id="lyricPeek" aria-label="Current lyrics"></div>
+        </section>
+
+        <section class="card-body">
+          <div class="episode-meta">
+            <p class="meta-kicker" id="metaKicker">Private broadcast</p>
+            <h1 id="episodeTitle">Pilot Episode: 02:17</h1>
+            <p class="track-line">
+              <span id="trackTitle">Soft Static</span>
+              <span class="track-separator" aria-hidden="true">·</span>
+              <span id="trackArtist">Demo Preview</span>
+            </p>
+            <p id="tagline" class="track-tagline">For the person who stayed awake a little longer than planned.</p>
+          </div>
+
+          <div class="mode-switch" id="contentModeSwitch" role="tablist" aria-label="Content view">
+            <button class="mode-switch-btn is-active" type="button" role="tab" aria-selected="true" aria-controls="brainPanel" data-mode="brain">
+              Brain
+            </button>
+            <button class="mode-switch-btn" type="button" role="tab" aria-selected="false" aria-controls="transcriptPanel" data-mode="broadcast">
+              Broadcast
+            </button>
+            <button class="mode-switch-btn" type="button" role="tab" aria-selected="false" aria-controls="musicPanel" data-mode="music">
+              Music
+            </button>
+          </div>
+
+          <div class="transcript-panel" id="transcriptPanel" tabindex="0" aria-label="Timed transcript" hidden>
+            <div class="transcript-paper" aria-hidden="true"></div>
+            <div class="transcript-scroll" id="transcriptScroll"></div>
+            <div class="transcript-fade"></div>
+          </div>
+
+          <div class="brain-panel" id="brainPanel" tabindex="0" aria-label="Brain conversation">
+            <div class="brain-thread" id="brainThread"></div>
+            <form class="brain-composer" id="brainComposer">
+              <textarea id="brainInput" rows="1" placeholder="Talk to your brain..." aria-label="Message to Brain"></textarea>
+              <button class="brain-send" id="brainSend" type="submit" aria-label="Send to Brain">
+                Send
+              </button>
+            </form>
+          </div>
+
+          <div class="music-panel" id="musicPanel" tabindex="0" aria-label="Music list" hidden>
+            <div class="music-list" id="musicList"></div>
+          </div>
+
+          <div class="ending-message" id="endingMessage" aria-live="polite">
+            <p id="endingThanks">Thanks for tuning in.</p>
+            <p id="endingBack">Memory FM will be back when you need it.</p>
+            <button class="replay-btn" id="replayBtn" type="button" aria-label="Listen again">
+              <span aria-hidden="true">↻</span>
+              Listen again
+            </button>
+          </div>
+
+          <div class="player-bar">
+            <span class="player-time" id="playerTime">0:00</span>
+            <div class="scrubber" id="scrubber" role="slider" tabindex="0" aria-label="Playback progress" aria-valuemin="0" aria-valuemax="38" aria-valuenow="0"></div>
+            <button class="play-btn" id="playBtn" type="button" aria-label="Play">
+              <svg class="icon icon-play" id="iconPlay" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M8 5v14l11-7z"></path>
+              </svg>
+              <svg class="icon icon-pause" id="iconPause" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M7 5h4v14H7zM13 5h4v14h-4z"></path>
+              </svg>
+            </button>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

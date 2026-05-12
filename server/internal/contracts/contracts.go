@@ -41,6 +41,42 @@ type MusicQueueTrackRequest struct {
 	Track StaticTrack `json:"track"`
 }
 
+type MusicConstraint struct {
+	Type      string `json:"type"`
+	Value     string `json:"value"`
+	Source    string `json:"source,omitempty"`
+	ExpiresAt string `json:"expiresAt,omitempty"`
+}
+
+type PendingDecision struct {
+	Kind      string        `json:"kind"`
+	Prompt    string        `json:"prompt"`
+	Options   []StaticTrack `json:"options,omitempty"`
+	CreatedAt string        `json:"createdAt,omitempty"`
+}
+
+type TrackFeedback struct {
+	Track   StaticTrack `json:"track"`
+	Verdict string      `json:"verdict"`
+	Reason  string      `json:"reason,omitempty"`
+	At      string      `json:"at,omitempty"`
+}
+
+type MusicSessionState struct {
+	CurrentMission    string            `json:"currentMission"`
+	ActiveConstraints []MusicConstraint `json:"activeConstraints,omitempty"`
+	InteractionMode   string            `json:"interactionMode,omitempty"`
+	CurrentQueueID    string            `json:"currentQueueId,omitempty"`
+	CurrentQueueSlot  string            `json:"currentQueueSlot,omitempty"`
+	CurrentTrack      StaticTrack       `json:"currentTrack"`
+	RecentAccepted    []TrackFeedback   `json:"recentAccepted,omitempty"`
+	RecentRejected    []TrackFeedback   `json:"recentRejected,omitempty"`
+	OpenDecision      *PendingDecision  `json:"openDecision,omitempty"`
+	LastBehaviorMode  string            `json:"lastBehaviorMode,omitempty"`
+	LastAgentTurnAt   string            `json:"lastAgentTurnAt,omitempty"`
+	UpdatedAt         string            `json:"updatedAt,omitempty"`
+}
+
 type Turn struct {
 	Who   string  `json:"who"`
 	Start float64 `json:"start"`
@@ -90,9 +126,11 @@ type ChatRequest struct {
 }
 
 type ChatResponse struct {
-	Reply   string       `json:"reply"`
-	Episode Episode      `json:"episode"`
-	Actions []ChatAction `json:"actions,omitempty"`
+	Reply        string            `json:"reply"`
+	Episode      Episode           `json:"episode"`
+	Actions      []ChatAction      `json:"actions,omitempty"`
+	BehaviorMode string            `json:"behaviorMode,omitempty"`
+	SessionState MusicSessionState `json:"sessionState,omitempty"`
 }
 
 type ChatAction struct {

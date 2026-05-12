@@ -466,3 +466,61 @@ func TestOpenAIPlannerBackfillsNamedSongQueryFromReply(t *testing.T) {
 		t.Fatalf("Named song should not keep mood fallback: %#v", result.Actions[0].Params)
 	}
 }
+
+func TestOpenAIPlannerAlignsMultipleRecommendationsWithReply(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+			"choices": [{
+				"message": {
+					"role": "assistant",
+					"content": "{\"reply\":\"傍晚这段给你三首低光、有余温的：林家谦《用背脊唱情歌》贴近又不打扰；Petit Biscuit《Sunset Lover》有柔软脉冲；孙燕姿《遇见》把心情轻轻放亮。\",\"actions\":[]}"
+				}
+			}]
+		}`))
+	}))
+	defer server.Close()
+
+	client := NewOpenAIPlanner(OpenAIConfig{
+		APIKey:  "test-key",
+		BaseURL: server.URL + "/v1",
+		Client:  server.Client(),
+	})
+	profile := contracts.Profile{Playlists: []contracts.Playlist{{
+		Name: "喜欢",
+		Tracks: []contracts.StaticTrack{{
+			Title:  "世界赠予我的",
+			Artist: "王菲",
+		}, {
+			Title:  "一程山路",
+			Artist: "毛不易",
+		}, {
+			Title:  "用背脊唱情歌",
+			Artist: "林家谦",
+		}, {
+			Title:  "遇见",
+			Artist: "孙燕姿",
+		}},
+	}, {
+		Name: "Focus",
+		Tracks: []contracts.StaticTrack{{
+			Title:  "Sunset Lover",
+			Artist: "Petit Biscuit",
+		}},
+	}}}
+
+	result, err := client.PlanChat(context.Background(), profile, "帮我推荐几首歌", contracts.MemoryContext{}, time.Date(2026, 5, 8, 18, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("PlanChat returned error: %v", err)
+	}
+
+	expected := []string{"林家谦 用背脊唱情歌", "Petit Biscuit Sunset Lover", "孙燕姿 遇见"}
+	if len(result.Actions) != len(expected) {
+		t.Fatalf("Actions = %#v", result.Actions)
+	}
+	for idx, query := range expected {
+		if result.Actions[idx].Type != "recommend_song" || result.Actions[idx].Params["query"] != query {
+			t.Fatalf("Actions = %#v", result.Actions)
+		}
+	}
+}

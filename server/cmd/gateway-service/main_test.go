@@ -76,48 +76,6 @@ func TestProxyEpisodeMusicPreviewURLUsesGatewayStream(t *testing.T) {
 	}
 }
 
-func TestCurrentTrackFromQueueClampsIndex(t *testing.T) {
-	queue := contracts.MusicQueue{
-		CurrentIndex: 99,
-		Tracks: []contracts.StaticTrack{
-			{Title: "A", Artist: "One"},
-			{Title: "B", Artist: "Two"},
-		},
-	}
-
-	track := currentQueueTrack(queue)
-
-	if track.Title != "A" {
-		t.Fatalf("track = %#v", track)
-	}
-}
-
-func TestRewriteQueueCurrentPreviewUsesGatewayStream(t *testing.T) {
-	response := contracts.MusicQueueResponse{
-		Queue: contracts.MusicQueue{
-			CurrentIndex: 0,
-			Tracks: []contracts.StaticTrack{{
-				Title:      "Anchor",
-				Artist:     "Novo Amor",
-				SongMid:    "001h8nyY1MeB2V",
-				MediaMid:   "003jX2YZ0Hjk11",
-				PreviewURL: "https://ws.stream.qqmusic.qq.com/C400003jX2YZ0Hjk11.m4a?vkey=test",
-			}},
-		},
-	}
-	req := httptest.NewRequest(http.MethodGet, "http://gateway.test/api/music/queue", nil)
-	response.CurrentTrack = currentQueueTrack(response.Queue)
-
-	rewriteQueuePreview(req, &response)
-
-	if !strings.HasPrefix(response.CurrentTrack.PreviewURL, "http://gateway.test/api/music/stream?") {
-		t.Fatalf("CurrentTrack PreviewURL = %q", response.CurrentTrack.PreviewURL)
-	}
-	if response.Queue.Tracks[0].PreviewURL != response.CurrentTrack.PreviewURL {
-		t.Fatalf("queue track preview was not rewritten: %#v", response.Queue.Tracks[0])
-	}
-}
-
 type fakePlayURLResolver struct {
 	playURL string
 	err     error

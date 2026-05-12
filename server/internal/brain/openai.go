@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -125,6 +126,7 @@ func (p *OpenAIPlanner) PlanChat(ctx context.Context, profile contracts.Profile,
 	if strings.TrimSpace(p.apiKey) == "" {
 		return contracts.ChatResponse{}, errors.New("brain api key is empty")
 	}
+	log.Printf("brain PlanChat start model=%s message=%q", p.model, strings.TrimSpace(message))
 
 	payload := chatRequest{
 		Model:       p.model,
@@ -182,6 +184,7 @@ func (p *OpenAIPlanner) PlanChat(ctx context.Context, profile contracts.Profile,
 
 	resp, err := p.client.Do(req)
 	if err != nil {
+		log.Printf("brain PlanChat request error: %v", err)
 		return contracts.ChatResponse{}, err
 	}
 	defer resp.Body.Close()
@@ -191,6 +194,7 @@ func (p *OpenAIPlanner) PlanChat(ctx context.Context, profile contracts.Profile,
 		return contracts.ChatResponse{}, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		log.Printf("brain PlanChat bad status: %s", resp.Status)
 		return contracts.ChatResponse{}, fmt.Errorf("brain request failed: %s: %s", resp.Status, strings.TrimSpace(string(respBody)))
 	}
 
@@ -199,9 +203,11 @@ func (p *OpenAIPlanner) PlanChat(ctx context.Context, profile contracts.Profile,
 		return contracts.ChatResponse{}, err
 	}
 	if len(chat.Choices) == 0 {
+		log.Printf("brain PlanChat empty choices")
 		return contracts.ChatResponse{}, errors.New("brain response has no choices")
 	}
-	return parseChatControl(chat.Choices[0].Message.Content, message)
+	log.Printf("brain PlanChat done")
+	return parseChatControl(chat.Choices[0].Message.Content, message, profile)
 }
 
 func (p *OpenAIPlanner) PlanMusicQueue(ctx context.Context, profile contracts.Profile, memory contracts.MemoryContext, slot string, count int, now time.Time) (contracts.MusicQueue, error) {
@@ -211,6 +217,7 @@ func (p *OpenAIPlanner) PlanMusicQueue(ctx context.Context, profile contracts.Pr
 	if count <= 0 {
 		count = 10
 	}
+	log.Printf("brain PlanMusicQueue start model=%s slot=%s count=%d", p.model, slot, count)
 
 	payload := chatRequest{
 		Model:       p.model,
@@ -262,6 +269,7 @@ func (p *OpenAIPlanner) PlanMusicQueue(ctx context.Context, profile contracts.Pr
 
 	resp, err := p.client.Do(req)
 	if err != nil {
+		log.Printf("brain PlanMusicQueue request error: %v", err)
 		return contracts.MusicQueue{}, err
 	}
 	defer resp.Body.Close()
@@ -271,6 +279,7 @@ func (p *OpenAIPlanner) PlanMusicQueue(ctx context.Context, profile contracts.Pr
 		return contracts.MusicQueue{}, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		log.Printf("brain PlanMusicQueue bad status: %s", resp.Status)
 		return contracts.MusicQueue{}, fmt.Errorf("brain request failed: %s: %s", resp.Status, strings.TrimSpace(string(respBody)))
 	}
 
@@ -279,8 +288,10 @@ func (p *OpenAIPlanner) PlanMusicQueue(ctx context.Context, profile contracts.Pr
 		return contracts.MusicQueue{}, err
 	}
 	if len(chat.Choices) == 0 {
+		log.Printf("brain PlanMusicQueue empty choices")
 		return contracts.MusicQueue{}, errors.New("brain response has no choices")
 	}
+	log.Printf("brain PlanMusicQueue done")
 	return parseMusicQueue(chat.Choices[0].Message.Content, slot)
 }
 
@@ -320,7 +331,7 @@ func parsePlan(content string) (Plan, error) {
 	return plan, nil
 }
 
-func parseChatControl(content string, userMessage string) (contracts.ChatResponse, error) {
+func parseChatControl(content string, userMessage string, profile contracts.Profile) (contracts.ChatResponse, error) {
 	content = strings.TrimSpace(content)
 	content = strings.TrimPrefix(content, "```json")
 	content = strings.TrimPrefix(content, "```")
@@ -334,7 +345,7 @@ func parseChatControl(content string, userMessage string) (contracts.ChatRespons
 	if strings.TrimSpace(response.Reply) == "" {
 		return contracts.ChatResponse{}, errors.New("brain chat response has no reply")
 	}
-	response.Actions = sanitizeActions(response.Actions, userMessage, response.Reply)
+	response.Actions = sanitizeActions(response.Actions, userMessage, response.Reply, profile)
 	return response, nil
 }
 
@@ -371,7 +382,7 @@ func parseMusicQueue(content string, slot string) (contracts.MusicQueue, error) 
 	}, nil
 }
 
-func sanitizeActions(actions []contracts.ChatAction, userMessage string, reply string) []contracts.ChatAction {
+func sanitizeActions(actions []contracts.ChatAction, userMessage string, reply string, profile contracts.Profile) []contracts.ChatAction {
 	allowedTypes := map[string]bool{
 		"player_play":         true,
 		"player_pause":        true,
@@ -383,6 +394,7 @@ func sanitizeActions(actions []contracts.ChatAction, userMessage string, reply s
 		"weather_tomorrow":    true,
 	}
 	safe := make([]contracts.ChatAction, 0, len(actions))
+	replySongs := recommendedSongsFromReply(reply)
 	for _, action := range actions {
 		if !allowedTypes[action.Type] {
 			continue
@@ -399,6 +411,8 @@ func sanitizeActions(actions []contracts.ChatAction, userMessage string, reply s
 				if artist != "" {
 					action.Params["artist"] = artist
 				}
+			} else if len(replySongs) > 1 && action.Params["query"] == "" {
+				continue
 			}
 		}
 		if action.Type == "switch_mode" && action.Params["mode"] == "" {
@@ -409,7 +423,61 @@ func sanitizeActions(actions []contracts.ChatAction, userMessage string, reply s
 		}
 		safe = append(safe, action)
 	}
+	if len(replySongs) > 1 && !hasRequestedSongAction(safe) {
+		safe = append(safe, songActions(replySongs)...)
+	}
 	return safe
+}
+
+func recommendedSongsFromReply(reply string) []contracts.StaticTrack {
+	tracks := []contracts.StaticTrack{}
+	remaining := reply
+	for {
+		before, rest, found := strings.Cut(remaining, "《")
+		if !found {
+			break
+		}
+		title, after, closed := strings.Cut(rest, "》")
+		if !closed {
+			break
+		}
+		artist := trailingName(before)
+		title = strings.TrimSpace(title)
+		if title != "" {
+			tracks = append(tracks, contracts.StaticTrack{Title: title, Artist: artist})
+		}
+		remaining = after
+	}
+	return tracks
+}
+
+func songActions(tracks []contracts.StaticTrack) []contracts.ChatAction {
+	actions := make([]contracts.ChatAction, 0, len(tracks))
+	for _, track := range tracks {
+		title := strings.TrimSpace(track.Title)
+		artist := strings.TrimSpace(track.Artist)
+		if title == "" {
+			continue
+		}
+		params := map[string]string{"query": strings.TrimSpace(strings.Join(nonEmpty(artist, title), " "))}
+		if title != "" {
+			params["title"] = title
+		}
+		if artist != "" {
+			params["artist"] = artist
+		}
+		actions = append(actions, contracts.ChatAction{Type: "recommend_song", Params: params})
+	}
+	return actions
+}
+
+func hasRequestedSongAction(actions []contracts.ChatAction) bool {
+	for _, action := range actions {
+		if action.Type == "recommend_song" && strings.TrimSpace(action.Params["query"]) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func namedSongIntent(values ...string) (query string, title string, artist string, ok bool) {
@@ -435,7 +503,7 @@ func trailingName(value string) string {
 	value = strings.TrimSpace(value)
 	value = strings.TrimRight(value, "，,；;：: ")
 	fields := strings.FieldsFunc(value, func(r rune) bool {
-		return r == ' ' || r == '\t' || r == '\n' || r == '，' || r == ',' || r == '；' || r == ';' || r == '：' || r == ':'
+		return r == '\n' || r == '，' || r == ',' || r == '；' || r == ';' || r == '：' || r == ':'
 	})
 	if len(fields) == 0 {
 		return ""

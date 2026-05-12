@@ -18,6 +18,7 @@ import (
 
 func main() {
 	store := state.NewStore(getenv("STATE_PATH", "server/data/state.json"))
+	musicAgentStore := state.NewMusicAgentStore(getenv("STATE_MUSIC_AGENT_PATH", "server/data/music_agent_state.json"))
 	loc, err := time.LoadLocation(getenv("APP_TIMEZONE", "Asia/Shanghai"))
 	if err != nil {
 		log.Fatal(err)
@@ -112,63 +113,6 @@ func main() {
 		}
 		httpx.WriteJSON(w, http.StatusCreated, map[string]string{"status": "stored"})
 	})
-	mux.HandleFunc("/music/queue", func(w http.ResponseWriter, r *http.Request) {
-		switch r.Method {
-		case http.MethodGet:
-			queue, ok, err := store.MusicQueue()
-			if err != nil {
-				httpx.WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-				return
-			}
-			if !ok {
-				httpx.WriteJSON(w, http.StatusNotFound, map[string]string{"error": "music queue not found"})
-				return
-			}
-			httpx.WriteJSON(w, http.StatusOK, queue)
-		case http.MethodPost:
-			var req contracts.MusicQueueRequest
-			if err := httpx.ReadJSON(r, &req); err != nil {
-				httpx.WriteJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-				return
-			}
-			if err := store.SaveMusicQueue(req.Queue); err != nil {
-				httpx.WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-				return
-			}
-			httpx.WriteJSON(w, http.StatusOK, req.Queue)
-		default:
-			httpx.WriteJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
-		}
-	})
-	mux.HandleFunc("/music/queue/next", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			httpx.WriteJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
-			return
-		}
-		queue, err := store.AdvanceMusicQueue()
-		if err != nil {
-			httpx.WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, queue)
-	})
-	mux.HandleFunc("/music/queue/request", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			httpx.WriteJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
-			return
-		}
-		var req contracts.MusicQueueTrackRequest
-		if err := httpx.ReadJSON(r, &req); err != nil {
-			httpx.WriteJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-			return
-		}
-		queue, err := store.InsertMusicQueueTrack(req.Track)
-		if err != nil {
-			httpx.WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, queue)
-	})
 	mux.HandleFunc("/memory/context", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			httpx.WriteJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
@@ -189,6 +133,37 @@ func main() {
 			return
 		}
 		httpx.WriteJSON(w, http.StatusOK, context)
+	})
+	mux.HandleFunc("/music-agent/session", func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			session, ok, err := musicAgentStore.Load()
+			if err != nil {
+				httpx.WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+				return
+			}
+			if !ok {
+				httpx.WriteJSON(w, http.StatusOK, contracts.MusicSessionState{})
+				return
+			}
+			httpx.WriteJSON(w, http.StatusOK, session)
+		case http.MethodPost:
+			var session contracts.MusicSessionState
+			if err := httpx.ReadJSON(r, &session); err != nil {
+				httpx.WriteJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				return
+			}
+			if session.UpdatedAt == "" {
+				session.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+			}
+			if err := musicAgentStore.Save(session); err != nil {
+				httpx.WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+				return
+			}
+			httpx.WriteJSON(w, http.StatusCreated, session)
+		default:
+			httpx.WriteJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		}
 	})
 	log.Fatal(http.ListenAndServe(getenv("ADDR", ":8083"), httpx.WithCORS(mux)))
 }

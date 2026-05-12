@@ -2,22 +2,26 @@ package planner
 
 import (
 	"context"
+	"hash/fnv"
 	"strings"
 	"time"
 
 	"claudio-fm/server/internal/brain"
 	"claudio-fm/server/internal/contracts"
+	"claudio-fm/server/internal/musicagent"
 	"claudio-fm/server/internal/music"
 )
 
 type Service struct {
-	brain brain.Planner
-	music MusicResolver
+	brain      brain.Planner
+	music      MusicResolver
+	musicAgent MusicAgent
 }
 
 type ServiceOptions struct {
-	Brain brain.Planner
-	Music MusicResolver
+	Brain      brain.Planner
+	Music      MusicResolver
+	MusicAgent MusicAgent
 }
 
 type MusicResolver interface {
@@ -26,12 +30,16 @@ type MusicResolver interface {
 	PlayURL(ctx context.Context, track music.Track) (string, error)
 }
 
+type MusicAgent interface {
+	Run(ctx context.Context, req musicagent.Request) (musicagent.Result, error)
+}
+
 func NewService(brainPlanner brain.Planner) Service {
 	return Service{brain: brainPlanner}
 }
 
 func NewServiceWithOptions(options ServiceOptions) Service {
-	return Service{brain: options.Brain, music: options.Music}
+	return Service{brain: options.Brain, music: options.Music, musicAgent: options.MusicAgent}
 }
 
 func (s Service) BuildEpisode(ctx context.Context, profile contracts.Profile, now time.Time) contracts.Episode {
@@ -48,19 +56,56 @@ func (s Service) BuildEpisode(ctx context.Context, profile contracts.Profile, no
 }
 
 func (s Service) BuildChatResponse(ctx context.Context, profile contracts.Profile, message string, now time.Time) contracts.ChatResponse {
-	return s.BuildChatResponseWithMemory(ctx, profile, message, contracts.MemoryContext{}, now)
+	return s.BuildChatResponseWithSession(ctx, profile, message, contracts.MemoryContext{}, contracts.MusicSessionState{}, now)
 }
 
 func (s Service) BuildChatResponseWithMemory(ctx context.Context, profile contracts.Profile, message string, memory contracts.MemoryContext, now time.Time) contracts.ChatResponse {
+	return s.BuildChatResponseWithSession(ctx, profile, message, memory, contracts.MusicSessionState{}, now)
+}
+
+func (s Service) BuildChatResponseWithSession(ctx context.Context, profile contracts.Profile, message string, memory contracts.MemoryContext, session contracts.MusicSessionState, now time.Time) contracts.ChatResponse {
+	if s.musicAgent != nil {
+		result, err := s.musicAgent.Run(ctx, musicagent.Request{
+			Profile: profile,
+			Message: message,
+			Memory:  memory,
+			Session: session,
+			Now:     now,
+		})
+		if err == nil && strings.TrimSpace(result.Response.Reply) != "" {
+			result.Response.Actions = mergeChatActions(result.Response.Actions, parseChatActions(profile, message, now))
+			if shouldUseBrainQueueForChat(message, result.Response.Actions) {
+				queue := s.BuildMusicQueue(ctx, profile, memory, now, 3)
+				if len(queue.Tracks) > 0 {
+					result.Response.Actions = songActionsFromTracks(queue.Tracks)
+				}
+			}
+			result.Response.Episode = s.resolveMusic(ctx, BuildEpisode(profile, now))
+			return result.Response
+		}
+	}
 	if chatPlanner, ok := s.brain.(brain.ChatPlanner); ok {
 		response, err := chatPlanner.PlanChat(ctx, profile, message, memory, now)
 		if err == nil && strings.TrimSpace(response.Reply) != "" {
-			response.Actions = mergeChatActions(response.Actions, parseChatActions(profile, message))
+			if shouldUseBrainQueueForChat(message, response.Actions) {
+				queue := s.BuildMusicQueue(ctx, profile, memory, now, 3)
+				if len(queue.Tracks) > 0 {
+					response.Actions = songActionsFromTracks(queue.Tracks)
+				}
+			}
+			response.Actions = mergeChatActions(response.Actions, parseChatActions(profile, message, now))
 			response.Episode = s.resolveMusic(ctx, BuildEpisode(profile, now))
 			return response
 		}
 	}
 	response := BuildChatResponseWithMemory(profile, message, memory, now)
+	if shouldUseBrainQueueForChat(message, response.Actions) {
+		queue := s.BuildMusicQueue(ctx, profile, memory, now, 3)
+		if len(queue.Tracks) > 0 {
+			response.Actions = songActionsFromTracks(queue.Tracks)
+			response.Reply = actionAwareReply(message, memory, response.Actions)
+		}
+	}
 	response.Episode = s.resolveMusic(ctx, response.Episode)
 	return response
 }
@@ -175,12 +220,7 @@ func fallbackMusicQueue(candidates []contracts.StaticTrack, slot string, count i
 	if count <= 0 {
 		count = len(candidates)
 	}
-	tracks := make([]contracts.StaticTrack, 0, count)
-	if len(candidates) > 0 {
-		for len(tracks) < count {
-			tracks = append(tracks, candidates[len(tracks)%len(candidates)])
-		}
-	}
+	tracks := selectSlotRecommendations(candidates, slot, count)
 	return contracts.MusicQueue{
 		Slot:         slot,
 		CurrentIndex: 0,
@@ -351,12 +391,43 @@ func BuildChatResponse(profile contracts.Profile, message string, now time.Time)
 
 func BuildChatResponseWithMemory(profile contracts.Profile, message string, memory contracts.MemoryContext, now time.Time) contracts.ChatResponse {
 	episode := BuildEpisode(profile, now)
-	actions := parseChatActions(profile, message)
+	actions := parseChatActions(profile, message, now)
 	reply := actionAwareReply(message, memory, actions)
 	return contracts.ChatResponse{Reply: reply, Episode: episode, Actions: actions}
 }
 
-func parseChatActions(profile contracts.Profile, message string) []contracts.ChatAction {
+func shouldUseBrainQueueForChat(message string, actions []contracts.ChatAction) bool {
+	if !multipleSongRecommendationIntent(strings.ToLower(strings.TrimSpace(message))) {
+		return false
+	}
+	for _, action := range actions {
+		if action.Type == "recommend_song" && strings.TrimSpace(action.Params["query"]) == "" {
+			return true
+		}
+	}
+	return len(actions) == 0
+}
+
+func songActionsFromTracks(tracks []contracts.StaticTrack) []contracts.ChatAction {
+	actions := make([]contracts.ChatAction, 0, len(tracks))
+	seen := map[string]bool{}
+	for _, track := range tracks {
+		key := trackKey(track)
+		if key == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		params := map[string]string{
+			"query":  strings.TrimSpace(strings.Join([]string{track.Artist, track.Title}, " ")),
+			"title":  strings.TrimSpace(track.Title),
+			"artist": strings.TrimSpace(track.Artist),
+		}
+		actions = append(actions, contracts.ChatAction{Type: "recommend_song", Params: params})
+	}
+	return actions
+}
+
+func parseChatActions(profile contracts.Profile, message string, now time.Time) []contracts.ChatAction {
 	text := strings.ToLower(strings.TrimSpace(message))
 	actions := []contracts.ChatAction{}
 	add := func(actionType string, params map[string]string) {
@@ -397,18 +468,7 @@ func parseChatActions(profile contracts.Profile, message string) []contracts.Cha
 		add("recommend_song", params)
 	}
 	if multipleSongRecommendationIntent(text) {
-		for _, track := range playlistRecommendationTracks(profile.Playlists, 3) {
-			title := strings.TrimSpace(track.Title)
-			artist := strings.TrimSpace(track.Artist)
-			params := map[string]string{"query": strings.TrimSpace(strings.Join(nonEmptyPlanner(artist, title), " "))}
-			if title != "" {
-				params["title"] = title
-			}
-			if artist != "" {
-				params["artist"] = artist
-			}
-			add("recommend_song", params)
-		}
+		// Leave multi-song selection to the chat planner / music queue path.
 	} else if containsAny(text, "换一首", "推荐", "来一首", "放一首") {
 		add("recommend_song", map[string]string{"mood": recommendationMood(text)})
 	}
@@ -427,7 +487,7 @@ func parseChatActions(profile contracts.Profile, message string) []contracts.Cha
 func mergeChatActions(primary []contracts.ChatAction, fallback []contracts.ChatAction) []contracts.ChatAction {
 	merged := append([]contracts.ChatAction{}, primary...)
 	for _, action := range fallback {
-		if action.Type == "recommend_song" && action.Params["query"] == "" && hasRequestedSongAction(merged) {
+		if action.Type == "recommend_song" && hasRequestedSongAction(merged) {
 			continue
 		}
 		exists := false
@@ -460,60 +520,69 @@ func hasRequestedSongAction(actions []contracts.ChatAction) bool {
 	return false
 }
 
-func playlistRecommendationTracks(playlists []contracts.Playlist, limit int) []contracts.StaticTrack {
-	if limit <= 0 {
-		return nil
-	}
-	preferred := make([]contracts.StaticTrack, 0, limit)
-	fallback := make([]contracts.StaticTrack, 0, limit)
-	seen := map[string]bool{}
-	add := func(target *[]contracts.StaticTrack, track contracts.StaticTrack) {
-		title := strings.TrimSpace(track.Title)
-		artist := strings.TrimSpace(track.Artist)
-		if title == "" || isPlaceholderTrack(title, artist) {
-			return
-		}
-		key := strings.ToLower(artist + "\x00" + title)
-		if seen[key] {
-			return
-		}
-		seen[key] = true
-		*target = append(*target, track)
-	}
-	for _, playlist := range playlists {
-		if strings.EqualFold(strings.TrimSpace(playlist.Name), "喜欢") {
-			for _, track := range playlist.Tracks {
-				add(&preferred, track)
-				if len(preferred) >= limit {
-					return preferred
-				}
-			}
-		}
-	}
-	for _, playlist := range playlists {
-		if strings.EqualFold(strings.TrimSpace(playlist.Name), "focus") {
-			continue
-		}
-		for _, track := range playlist.Tracks {
-			add(&fallback, track)
-			if len(preferred)+len(fallback) >= limit {
-				return append(preferred, fallback...)[:limit]
-			}
-		}
-	}
-	for _, playlist := range playlists {
-		for _, track := range playlist.Tracks {
-			add(&fallback, track)
-			if len(preferred)+len(fallback) >= limit {
-				return append(preferred, fallback...)[:limit]
-			}
-		}
-	}
-	return append(preferred, fallback...)
-}
-
 func isPlaceholderTrack(title string, artist string) bool {
 	return strings.EqualFold(strings.TrimSpace(title), "Soft Static") && strings.EqualFold(strings.TrimSpace(artist), "Local Adapter")
+}
+
+func selectSlotRecommendations(candidates []contracts.StaticTrack, slot string, count int) []contracts.StaticTrack {
+	if count <= 0 || len(candidates) == 0 {
+		return nil
+	}
+	pool := slotCandidates(candidates, slot)
+	if len(pool) == 0 {
+		pool = candidates
+	}
+	if len(pool) == 0 {
+		return nil
+	}
+	start := slotSeed(slot, len(pool))
+	tracks := make([]contracts.StaticTrack, 0, count)
+	for idx := 0; len(tracks) < count; idx++ {
+		tracks = append(tracks, pool[(start+idx)%len(pool)])
+	}
+	return tracks
+}
+
+func slotCandidates(candidates []contracts.StaticTrack, slot string) []contracts.StaticTrack {
+	preferred := make([]contracts.StaticTrack, 0, len(candidates))
+	fallback := make([]contracts.StaticTrack, 0, len(candidates))
+	for _, track := range candidates {
+		if isPlaceholderTrack(track.Title, track.Artist) {
+			continue
+		}
+		if trackMatchesSlot(track, slot) {
+			preferred = append(preferred, track)
+		} else {
+			fallback = append(fallback, track)
+		}
+	}
+	if len(preferred) > 0 {
+		return preferred
+	}
+	return fallback
+}
+
+func trackMatchesSlot(track contracts.StaticTrack, slot string) bool {
+	text := strings.ToLower(strings.TrimSpace(track.Title + " " + track.Artist))
+	switch slot {
+	case "morning":
+		return containsAny(text, "focus", "weightless", "experience", "daylight", "river flows in you", "kiss the rain", "yiruma", "ludovico", "marconi", "sunset lover")
+	case "afternoon":
+		return containsAny(text, "世界赠予我的", "一程山路", "我不难过", "淘汰", "遇见", "用背脊唱情歌", "anchor", "方大同", "孙燕姿", "林家谦", "novo amor", "陈奕迅")
+	case "night":
+		return containsAny(text, "late night", "sleep", "night", "space song", "aruarian dance", "after dark", "apocalypse", "mr.kitty", "beach house", "nujabes", "joe hisaishi", "max richter")
+	default:
+		return false
+	}
+}
+
+func slotSeed(slot string, length int) int {
+	if length <= 1 {
+		return 0
+	}
+	hasher := fnv.New32a()
+	_, _ = hasher.Write([]byte(slot))
+	return int(hasher.Sum32() % uint32(length))
 }
 
 func requestedSong(message string) (query string, title string, artist string, ok bool) {
@@ -579,6 +648,9 @@ func actionAwareReply(message string, memory contracts.MemoryContext, actions []
 	if len(actions) == 0 {
 		return fallbackChatReply(message, memory)
 	}
+	if multipleRequestedSongActions(actions) {
+		return "给你收一组三首歌，先从这里挑一首开始。"
+	}
 	parts := []string{}
 	for _, action := range actions {
 		switch action.Type {
@@ -604,6 +676,16 @@ func actionAwareReply(message string, memory contracts.MemoryContext, actions []
 		return fallbackChatReply(message, memory)
 	}
 	return strings.Join(parts, "")
+}
+
+func multipleRequestedSongActions(actions []contracts.ChatAction) bool {
+	count := 0
+	for _, action := range actions {
+		if action.Type == "recommend_song" && strings.TrimSpace(action.Params["query"]) != "" {
+			count++
+		}
+	}
+	return count > 1
 }
 
 func fallbackChatReply(message string, memory contracts.MemoryContext) string {

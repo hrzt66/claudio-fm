@@ -137,35 +137,18 @@ func main() {
 			httpx.WriteJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
 			return
 		}
-		location, err := time.LoadLocation(getenv("APP_TIMEZONE", "Asia/Shanghai"))
+		profile, err := profileClient.profile()
 		if err != nil {
-			httpx.WriteJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			httpx.WriteJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 			return
 		}
-		now := time.Now().In(location)
-		currentSlot := plannerSlot(now)
-		var queue contracts.MusicQueue
-		stateErr := stateClient.get("/music/queue", &queue)
-		if stateErr != nil || queue.Slot != currentSlot || len(queue.Tracks) == 0 {
-			profile, err := profileClient.profile()
-			if err != nil {
-				httpx.WriteJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
-				return
-			}
-			var memory contracts.MemoryContext
-			_ = stateClient.get("/memory/context?days=7", &memory)
-			if err := plannerClient.post("/music/queue/recommend", map[string]any{"profile": profile, "memory": memory, "count": 10}, &queue); err != nil {
-				httpx.WriteJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
-				return
-			}
-			queue.Slot = currentSlot
-			if err := stateClient.post("/music/queue", contracts.MusicQueueRequest{Queue: queue}, &queue); err != nil {
-				httpx.WriteJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
-				return
-			}
+		var memory contracts.MemoryContext
+		_ = stateClient.get("/memory/context?days=7", &memory)
+		var response contracts.MusicQueueResponse
+		if err := plannerClient.post("/music/queue", map[string]any{"profile": profile, "memory": memory, "count": 10}, &response); err != nil {
+			httpx.WriteJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			return
 		}
-		response := queueResponse(queue)
-		rewriteQueuePreview(r, &response)
 		httpx.WriteJSON(w, http.StatusOK, response)
 	})
 	mux.HandleFunc("/api/music/queue/next", func(w http.ResponseWriter, r *http.Request) {
@@ -173,13 +156,11 @@ func main() {
 			httpx.WriteJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
 			return
 		}
-		var queue contracts.MusicQueue
-		if err := stateClient.post("/music/queue/next", map[string]string{}, &queue); err != nil {
+		var response contracts.MusicQueueResponse
+		if err := plannerClient.post("/music/queue/next", map[string]string{}, &response); err != nil {
 			httpx.WriteJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 			return
 		}
-		response := queueResponse(queue)
-		rewriteQueuePreview(r, &response)
 		httpx.WriteJSON(w, http.StatusOK, response)
 	})
 	mux.HandleFunc("/api/music/queue/request", func(w http.ResponseWriter, r *http.Request) {
@@ -192,13 +173,11 @@ func main() {
 			httpx.WriteJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-		var queue contracts.MusicQueue
-		if err := stateClient.post("/music/queue/request", req, &queue); err != nil {
+		var response contracts.MusicQueueResponse
+		if err := plannerClient.post("/music/queue/request", req, &response); err != nil {
 			httpx.WriteJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 			return
 		}
-		response := queueResponse(queue)
-		rewriteQueuePreview(r, &response)
 		httpx.WriteJSON(w, http.StatusOK, response)
 	})
 	mux.HandleFunc("/api/voice/tts", func(w http.ResponseWriter, r *http.Request) {
@@ -272,6 +251,10 @@ func main() {
 		if err := stateClient.get("/memory/context?days=7", &memory); err != nil {
 			log.Printf("state memory context unavailable: %v", err)
 		}
+		var session contracts.MusicSessionState
+		if err := stateClient.get("/music-agent/session", &session); err != nil {
+			log.Printf("state music agent session unavailable: %v", err)
+		}
 		userMessage := conversationMessage(now, "user", "chat", req.Message)
 		if strings.TrimSpace(req.Message) != "" {
 			if err := stateClient.post("/conversations/messages", userMessage, nil); err != nil {
@@ -286,11 +269,14 @@ func main() {
 			return
 		}
 		var response contracts.ChatResponse
-		if err := plannerClient.post("/chat", map[string]any{"profile": profile, "message": req.Message, "memory": memory}, &response); err != nil {
+		if err := plannerClient.post("/chat", map[string]any{"profile": profile, "message": req.Message, "memory": memory, "session": session}, &response); err != nil {
 			httpx.WriteJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 			return
 		}
 		rewriteEpisodeMusicPreview(r, &response.Episode)
+		if err := stateClient.post("/music-agent/session", response.SessionState, nil); err != nil {
+			log.Printf("state music agent persistence unavailable: %v", err)
+		}
 		if strings.TrimSpace(response.Reply) != "" {
 			if err := stateClient.post("/conversations/messages", conversationMessage(now.Add(time.Millisecond), "brain", "chat", response.Reply), nil); err != nil {
 				log.Printf("state brain chat persistence unavailable: %v", err)
@@ -383,40 +369,6 @@ func rewriteEpisodeMusicPreview(r *http.Request, episode *contracts.Episode) {
 		values.Set("mediaMid", track.MediaMid)
 	}
 	track.PreviewURL = publicBaseURL(r) + "/api/music/stream?" + values.Encode()
-}
-
-func currentQueueTrack(queue contracts.MusicQueue) contracts.StaticTrack {
-	if len(queue.Tracks) == 0 {
-		return contracts.StaticTrack{}
-	}
-	idx := queue.CurrentIndex
-	if idx < 0 || idx >= len(queue.Tracks) {
-		idx = 0
-	}
-	return queue.Tracks[idx]
-}
-
-func queueResponse(queue contracts.MusicQueue) contracts.MusicQueueResponse {
-	return contracts.MusicQueueResponse{Queue: queue, CurrentTrack: currentQueueTrack(queue)}
-}
-
-func rewriteQueuePreview(r *http.Request, response *contracts.MusicQueueResponse) {
-	if response == nil {
-		return
-	}
-	track := response.CurrentTrack
-	if track.SongMid == "" {
-		return
-	}
-	values := url.Values{"songmid": {track.SongMid}}
-	if track.MediaMid != "" {
-		values.Set("mediaMid", track.MediaMid)
-	}
-	track.PreviewURL = publicBaseURL(r) + "/api/music/stream?" + values.Encode()
-	response.CurrentTrack = track
-	if response.Queue.CurrentIndex >= 0 && response.Queue.CurrentIndex < len(response.Queue.Tracks) {
-		response.Queue.Tracks[response.Queue.CurrentIndex] = track
-	}
 }
 
 func publicBaseURL(r *http.Request) string {
@@ -523,19 +475,5 @@ func conversationMessage(now time.Time, role string, kind string, text string) c
 		Role: role,
 		Kind: kind,
 		Text: text,
-	}
-}
-
-func plannerSlot(now time.Time) string {
-	hour := now.Hour()
-	switch {
-	case hour >= 7 && hour < 12:
-		return "morning"
-	case hour >= 12 && hour < 18:
-		return "afternoon"
-	case hour >= 18 && hour < 24:
-		return "night"
-	default:
-		return "default"
 	}
 }

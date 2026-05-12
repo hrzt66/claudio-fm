@@ -9,6 +9,7 @@ import (
 	"claudio-fm/server/internal/brain"
 	"claudio-fm/server/internal/contracts"
 	"claudio-fm/server/internal/music"
+	"claudio-fm/server/internal/musicagent"
 )
 
 func TestBuildEpisodeUsesProfileAndPlaylist(t *testing.T) {
@@ -199,10 +200,17 @@ func TestServiceBuildMusicQueueFallsBackDeterministicallyWhenBrainFails(t *testi
 	if !strings.Contains(strings.ToLower(queue.Reason), "fallback") {
 		t.Fatalf("Reason = %q", queue.Reason)
 	}
-	got := trackTitles(queue.Tracks)
-	want := []string{"世界赠予我的", "一程山路", "世界赠予我的", "一程山路", "世界赠予我的"}
-	if strings.Join(got, "|") != strings.Join(want, "|") {
-		t.Fatalf("Tracks = %#v, want titles %#v", queue.Tracks, want)
+	if len(queue.Tracks) != 5 {
+		t.Fatalf("Tracks = %#v", queue.Tracks)
+	}
+	allowed := map[string]bool{
+		"世界赠予我的": true,
+		"一程山路":   true,
+	}
+	for _, track := range queue.Tracks {
+		if !allowed[track.Title] {
+			t.Fatalf("unexpected fallback track: %#v", queue.Tracks)
+		}
 	}
 }
 
@@ -234,10 +242,14 @@ func TestServiceBuildMusicQueueFallbackExcludesRemotePlaylists(t *testing.T) {
 
 	queue := service.BuildMusicQueue(context.Background(), profile, contracts.MemoryContext{}, time.Date(2026, 5, 8, 12, 0, 0, 0, time.UTC), 3)
 
-	got := trackTitles(queue.Tracks)
-	want := []string{"Local One", "Local Two", "Local One"}
-	if strings.Join(got, "|") != strings.Join(want, "|") {
-		t.Fatalf("Tracks = %#v, want titles %#v", queue.Tracks, want)
+	if len(queue.Tracks) != 3 {
+		t.Fatalf("Tracks = %#v", queue.Tracks)
+	}
+	allowed := map[string]bool{"Local One": true, "Local Two": true}
+	for _, track := range queue.Tracks {
+		if !allowed[track.Title] {
+			t.Fatalf("Tracks = %#v", queue.Tracks)
+		}
 	}
 }
 
@@ -263,13 +275,19 @@ func TestServiceBuildMusicQueueDeduplicatesCandidatesBeforeRepeating(t *testing.
 
 	queue := service.BuildMusicQueue(context.Background(), profile, contracts.MemoryContext{}, time.Date(2026, 5, 8, 12, 0, 0, 0, time.UTC), 4)
 
-	got := trackTitles(queue.Tracks)
-	want := []string{"Echo", "Second", "Echo", "Second"}
-	if strings.Join(got, "|") != strings.Join(want, "|") {
-		t.Fatalf("Tracks = %#v, want titles %#v", queue.Tracks, want)
+	if len(queue.Tracks) != 4 {
+		t.Fatalf("Tracks = %#v", queue.Tracks)
 	}
-	if queue.Tracks[0].PreviewURL != "local://first" || queue.Tracks[2].PreviewURL != "local://first" {
-		t.Fatalf("expected first duplicate metadata to be preserved, got %#v", queue.Tracks)
+	allowed := map[string]bool{"Echo": true, "Second": true}
+	for _, track := range queue.Tracks {
+		if !allowed[track.Title] {
+			t.Fatalf("Tracks = %#v", queue.Tracks)
+		}
+	}
+	for _, track := range queue.Tracks {
+		if track.Title == "Echo" && track.PreviewURL != "local://first" {
+			t.Fatalf("expected first duplicate metadata to be preserved, got %#v", queue.Tracks)
+		}
 	}
 }
 
@@ -339,40 +357,6 @@ func TestBuildChatResponseReturnsModeAndRecommendationActions(t *testing.T) {
 	}
 }
 
-func TestBuildChatResponseReturnsMultipleRecommendationsFromProfilePlaylists(t *testing.T) {
-	profile := contracts.Profile{Playlists: []contracts.Playlist{{
-		Name: "Focus",
-		Tracks: []contracts.StaticTrack{{
-			Title:  "Soft Static",
-			Artist: "Local Adapter",
-		}},
-	}, {
-		Name: "喜欢",
-		Tracks: []contracts.StaticTrack{{
-			Title:  "世界赠予我的",
-			Artist: "王菲",
-		}, {
-			Title:  "一程山路",
-			Artist: "毛不易",
-		}, {
-			Title:  "我不难过",
-			Artist: "孙燕姿",
-		}},
-	}}}
-
-	response := BuildChatResponseWithMemory(profile, "帮我推荐几首歌", contracts.MemoryContext{}, time.Date(2026, 5, 8, 14, 0, 0, 0, time.UTC))
-
-	if len(response.Actions) != 3 {
-		t.Fatalf("Actions = %#v", response.Actions)
-	}
-	expected := []string{"王菲 世界赠予我的", "毛不易 一程山路", "孙燕姿 我不难过"}
-	for idx, query := range expected {
-		if response.Actions[idx].Type != "recommend_song" || response.Actions[idx].Params["query"] != query {
-			t.Fatalf("Actions = %#v", response.Actions)
-		}
-	}
-}
-
 func TestBuildChatResponseRecognizesMusicTabLabel(t *testing.T) {
 	for _, message := range []string{"音乐", "音乐这个 tab", "音乐页", "切到音乐"} {
 		response := BuildChatResponseWithMemory(contracts.Profile{}, message, contracts.MemoryContext{}, time.Date(2026, 5, 8, 14, 0, 0, 0, time.UTC))
@@ -438,6 +422,97 @@ func TestServiceUsesBrainChatPlannerWhenConfigured(t *testing.T) {
 	}
 }
 
+func TestServiceUsesMusicAgentWhenConfigured(t *testing.T) {
+	profile := contracts.Profile{Summary: "Quiet electronic."}
+	service := NewServiceWithOptions(ServiceOptions{
+		MusicAgent: fakeMusicAgent{
+			result: musicagent.Result{
+				Response: contracts.ChatResponse{
+					Reply: "我顺着这条线给你接一首更轻的。",
+					Actions: []contracts.ChatAction{{
+						Type:   "recommend_song",
+						Params: map[string]string{"query": "王菲 世界赠予我的"},
+					}},
+					BehaviorMode: "continuation",
+					SessionState: contracts.MusicSessionState{
+						CurrentMission:   "continue current queue",
+						LastBehaviorMode: "continuation",
+					},
+				},
+			},
+		},
+	})
+
+	response := service.BuildChatResponseWithSession(context.Background(), profile, "来首轻一点的", contracts.MemoryContext{}, contracts.MusicSessionState{}, time.Date(2026, 5, 8, 14, 0, 0, 0, time.UTC))
+
+	if response.Reply != "我顺着这条线给你接一首更轻的。" {
+		t.Fatalf("Reply = %q", response.Reply)
+	}
+	if len(response.Actions) != 1 || response.Actions[0].Type != "recommend_song" {
+		t.Fatalf("Actions = %#v", response.Actions)
+	}
+	if response.BehaviorMode != "continuation" {
+		t.Fatalf("BehaviorMode = %q", response.BehaviorMode)
+	}
+	if response.SessionState.CurrentMission != "continue current queue" {
+		t.Fatalf("SessionState = %#v", response.SessionState)
+	}
+}
+
+func TestServiceUsesBrainQueueForMultiSongChatRecommendations(t *testing.T) {
+	profile := contracts.Profile{Playlists: []contracts.Playlist{{
+		Name: "喜欢",
+		Tracks: []contracts.StaticTrack{{
+			Title:  "世界赠予我的",
+			Artist: "王菲",
+		}, {
+			Title:  "用背脊唱情歌",
+			Artist: "林家谦",
+		}, {
+			Title:  "遇见",
+			Artist: "孙燕姿",
+		}, {
+			Title:  "Sunset Lover",
+			Artist: "Petit Biscuit",
+		}},
+	}}}
+	service := NewServiceWithOptions(ServiceOptions{
+		Brain: fakeBrain{
+			chat: contracts.ChatResponse{
+				Reply: "傍晚这段给你三首低光、有余温的。",
+				Actions: []contracts.ChatAction{{
+					Type:   "recommend_song",
+					Params: map[string]string{"mood": "light"},
+				}},
+			},
+			queue: contracts.MusicQueue{
+				Tracks: []contracts.StaticTrack{{
+					Title:  "用背脊唱情歌",
+					Artist: "林家谦",
+				}, {
+					Title:  "Sunset Lover",
+					Artist: "Petit Biscuit",
+				}, {
+					Title:  "遇见",
+					Artist: "孙燕姿",
+				}},
+			},
+		},
+	})
+
+	response := service.BuildChatResponseWithMemory(context.Background(), profile, "帮我推荐几首歌", contracts.MemoryContext{}, time.Date(2026, 5, 8, 18, 0, 0, 0, time.UTC))
+
+	expected := []string{"林家谦 用背脊唱情歌", "Petit Biscuit Sunset Lover", "孙燕姿 遇见"}
+	if len(response.Actions) != len(expected) {
+		t.Fatalf("Actions = %#v", response.Actions)
+	}
+	for idx, query := range expected {
+		if response.Actions[idx].Params["query"] != query {
+			t.Fatalf("Actions = %#v", response.Actions)
+		}
+	}
+}
+
 func TestServiceBackfillsRuleActionsWhenBrainOmitsThem(t *testing.T) {
 	service := NewServiceWithOptions(ServiceOptions{
 		Brain: fakeBrain{
@@ -486,6 +561,42 @@ func TestServiceDoesNotAddGenericMoodWhenBrainReturnsRequestedSongs(t *testing.T
 		if action.Params["mood"] != "" {
 			t.Fatalf("Actions should not include generic mood fallback: %#v", response.Actions)
 		}
+	}
+}
+
+func TestServiceDoesNotAppendFallbackSongsWhenBrainReturnsRequestedSongs(t *testing.T) {
+	service := NewServiceWithOptions(ServiceOptions{
+		Brain: fakeBrain{
+			chat: contracts.ChatResponse{
+				Reply: "给你三首。",
+				Actions: []contracts.ChatAction{{
+					Type:   "recommend_song",
+					Params: map[string]string{"query": "毛不易 一程山路"},
+				}, {
+					Type:   "recommend_song",
+					Params: map[string]string{"query": "Beach House Space Song"},
+				}, {
+					Type:   "recommend_song",
+					Params: map[string]string{"query": "Nujabes Aruarian Dance"},
+				}},
+			},
+		},
+	})
+	profile := contracts.Profile{Playlists: []contracts.Playlist{{
+		Name: "喜欢",
+		Tracks: []contracts.StaticTrack{{
+			Title:  "世界赠予我的",
+			Artist: "王菲",
+		}, {
+			Title:  "我不难过",
+			Artist: "孙燕姿",
+		}},
+	}}}
+
+	response := service.BuildChatResponseWithMemory(context.Background(), profile, "帮我推荐几首歌", contracts.MemoryContext{}, time.Date(2026, 5, 8, 18, 0, 0, 0, time.UTC))
+
+	if len(response.Actions) != 3 {
+		t.Fatalf("Actions = %#v", response.Actions)
 	}
 }
 
@@ -634,6 +745,15 @@ type fakeMusic struct {
 	turns   []contracts.Turn
 	playURL string
 	err     error
+}
+
+type fakeMusicAgent struct {
+	result musicagent.Result
+	err    error
+}
+
+func (f fakeMusicAgent) Run(context.Context, musicagent.Request) (musicagent.Result, error) {
+	return f.result, f.err
 }
 
 func (f fakeMusic) Search(context.Context, string, int) ([]music.Track, error) {

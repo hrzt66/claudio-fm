@@ -1,0 +1,12 @@
+{
+  "name": "claudio-fm-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "./scripts/start.sh",
+    "stop": "./scripts/stop.sh",
+    "test": "npm --prefix frontend test",
+    "serve": "npm --prefix frontend run serve",
+    "serve:frontend": "npm --prefix frontend run serve"
+  }
+}
