@@ -12,14 +12,14 @@
 - 能维护独立的音乐会话状态，支持连续纠偏、续播、协商和节目式播放
 - 能先做内部判断和工具执行，再生成对用户可见的话术
 - 能在查歌、候选协商、插队、续播、失败恢复之间做稳定编排
-- 前端必须从 action 执行器升级为 agent 会话界面，直接消费结构化会话结果
+- Agent 复杂度尽量收敛在后端，前端保持薄消费层，不引入新的前端状态编排体系
 
 ## 设计原则
 
 - Agent 优先于 Controller：内部先做决策和执行，最终回复只是结果表达
 - 工具事实优先于模型想象：模型不能假装已经搜到或已经播放成功
 - 音乐状态独立于普通聊天历史：聊天是归档，音乐会话是工作内存
-- 前端渲染状态优先于动作猜测：界面应显示 agent 当前会话状态，而不是从零散 action 反推状态
+- 后端优先承担复杂度：状态推进、候选协商、失败恢复、队列编排尽量在后端闭环
 - 简单请求走短链路，复杂请求走多步编排
 - 只有存在歧义时才打断用户确认，默认自动完成
 - 电台感来自持续状态和过渡编排，不来自堆砌提示词
@@ -40,7 +40,7 @@
 - DJ 人格主要停留在 prompt 层，执行顺序仍接近“先说后赌工具成功”
 - queue 更像推荐结果缓存，不像持续运转的节目编排状态
 - 无独立音乐会话工作内存，导致每轮都像重新理解一次
-- 前端主要靠 `brainActions.js` 从 `actions` 推动 UI，缺少真正的会话态、候选态和协商态
+- 当前前端主要靠 `brainActions.js` 消费 `actions`，如果要求前端不大改，就必须由后端把更复杂的 agent 状态压缩投影成它能继续消费的结果
 
 ## 总体方案
 
@@ -65,14 +65,12 @@
 
 该架构的关键差异是：用户可见回复必须晚于工具执行结果，不能再由模型单独假设执行成功。
 
-前端也必须同步切换到以会话结果驱动的模式。界面不再把 `actions` 当成唯一真相，而是直接消费 agent 返回的：
+前端不承担新的 agent 编排职责。后端必须把复杂的内部状态和工具结果压缩为现有前端基本可消费的响应，包括：
 
-- 当前会话状态
-- 当前行为模式
-- 待用户确认的决策
-- 当前队列和当前曲目
-- 已执行效果摘要
-- 用户可见回复
+- `reply`
+- `actions`
+- 当前 queue 更新结果
+- 必要时可嵌入候选项或待确认信息，但不要求前端建立新的会话状态机
 
 ## 核心组件
 
@@ -341,6 +339,7 @@ type MusicAgentRunResult struct {
 ```go
 type MusicAgentResponse struct {
     Reply        string
+    Actions      []contracts.ChatAction
     Options      []contracts.StaticTrack
     Queue        *contracts.MusicQueue
     CurrentTrack *contracts.StaticTrack
@@ -348,151 +347,44 @@ type MusicAgentResponse struct {
     BehaviorMode string
     PendingChoice *PendingDecision
     SessionSummary MusicSessionSummary
-    LegacyActions []contracts.ChatAction
 }
 ```
 
-### 新增外部接口
+### 对外接口策略
 
-前端不再继续把 `/api/chat` 作为长期主接口。建议新增：
+首版不要求前端切换到全新接口。建议继续保留现有主接口：
 
-- `POST /api/music-agent/message`
-- `GET /api/music-agent/session`
-- `POST /api/music-agent/choice`
-- `POST /api/music-agent/control`
+- `POST /api/chat`
+- `GET /api/music/queue`
+- `POST /api/music/queue/next`
+- `POST /api/music/queue/request`
 
-建议返回结构：
+后端在这些现有接口背后切换到新的 agent 编排内核。
+
+如有必要，可以新增内部或灰度接口用于调试，但不把它作为首版前端依赖。
+
+建议后端内部结果结构：
 
 ```go
-type MusicAgentHTTPResponse struct {
-    Reply          string
-    BehaviorMode   string
-    InteractionMode string
-    CurrentTrack   *contracts.StaticTrack
-    Queue          *contracts.MusicQueue
-    Options        []contracts.StaticTrack
-    PendingChoice  *PendingDecision
-    SessionState   MusicSessionState
-    Effects        []AgentEffect
+type MusicAgentHTTPProjection struct {
+    ChatResponse       contracts.ChatResponse
+    QueueResponse      *contracts.MusicQueueResponse
+    PendingChoice      *PendingDecision
+    BehaviorMode       string
+    InteractionMode    string
+    SessionSummary     MusicSessionSummary
 }
 ```
-
-其中：
-
-- `/message` 用于普通文本输入
-- `/session` 用于页面加载和刷新时恢复 agent 当前状态
-- `/choice` 用于“第二个版本”“选这首”这类显式协商确认
-- `/control` 用于暂停、继续、下一首、切模式等轻控制
 
 ### 旧接口处理
 
-`/api/chat` 和旧 `contracts.ChatResponse` 不再作为前端主消费契约，只保留短期过渡用途，供开发期灰度或兼容测试使用。
-
-如需保留旧接口，其返回值由新 Agent 结果投影生成：
+`/api/chat` 和当前 queue 接口继续作为正式前端契约，其返回值由新 Agent 结果投影生成：
 
 - `Reply` 取自新响应
-- `LegacyActions` 仅作为兼容字段
+- `Actions` 继续作为兼容和控制字段
 - `Episode` 继续沿用现有生成逻辑，直到 broadcast 层单独重构完成
 
-但正式前端改造目标是完全切到新接口，不再依赖 action-only 模式。
-
-## 前端重构
-
-### 目标
-
-把当前“brain 聊天框 + action 执行器 + 独立 queue 接口”的前端模式，重构为“音乐 Agent 会话界面”。
-
-前端需要从以下旧模式退出：
-
-- 发送消息后等待 `reply`
-- 根据 `actions` 触发播放器或切模式
-- 本地临时拼装候选列表
-- 用多个离散接口分别维护 chat、queue、current track
-
-前端需要转向以下新模式：
-
-- 发送消息后直接接收完整 agent 会话结果
-- 渲染 `BehaviorMode` 和 `InteractionMode`
-- 渲染 `PendingChoice`、`Options`、`Queue`、`CurrentTrack`
-- 播放器、候选面板、会话线程都由同一份 agent 状态驱动
-
-### 组件改造
-
-建议新增或替换以下前端模块：
-
-1. `frontend/src/services/musicAgentApi.js`
-
-职责：
-
-- 请求 `/api/music-agent/message`
-- 请求 `/api/music-agent/session`
-- 请求 `/api/music-agent/choice`
-- 请求 `/api/music-agent/control`
-- 统一规范化 agent 响应
-
-2. `frontend/src/state/musicAgentStore.js`
-
-职责：
-
-- 持有当前 agent session
-- 维护 `behaviorMode`、`interactionMode`、`pendingChoice`、`queue`、`currentTrack`
-- 为 UI 提供单一数据源
-
-3. `frontend/src/components/agentThread.js`
-
-职责：
-
-- 渲染用户消息、agent 回复、系统级轻提示
-- 在同一线程内渲染候选协商块，而不是把候选注入成临时消息 hack
-
-4. `frontend/src/components/choicePanel.js`
-
-职责：
-
-- 渲染待选择版本、推荐方向、多候选结果
-- 将用户选择提交到 `/api/music-agent/choice`
-
-5. `frontend/src/components/queuePanel.js`
-
-职责：
-
-- 以 agent queue 为中心展示当前节目流
-- 显示 current、up next、queue reason、当前 mission
-
-6. `frontend/src/components/player.js`
-
-保留播放器核心，但触发来源从本地 action executor 改为 agent 状态变化。
-
-### 现有模块处理
-
-- `frontend/src/services/brainActions.js` 计划删除
-- `frontend/src/services/chatApi.js` 降级为临时兼容层，最终删除
-- `frontend/src/services/musicQueue.js` 中与 agent session 重叠的职责并入 `musicAgentApi.js`
-- `frontend/src/main.js` 需要拆分，避免继续承担网络、状态、DOM 协调和播放器编排四种职责
-
-### 前端交互模式
-
-首版前端必须显式支持以下 UI 态：
-
-- `idle`
-- `playing_named_song`
-- `negotiating_choice`
-- `refining_current_music`
-- `continuing_queue`
-- `soft_recovery`
-- `chat_only`
-
-这些状态不应靠文案猜测，而应直接由接口返回的 `BehaviorMode` 和 `PendingChoice` 驱动。
-
-### 线程与控制面板
-
-建议把当前 brain 面板从“纯消息流”改成“会话线程 + 状态卡片”结构：
-
-- 上半部分展示最近对话和 DJ 回复
-- 中间展示当前任务或当前协商状态
-- 下半部分展示候选项、队列摘要或下一步操作
-
-这样用户能看到 agent 当前正在做什么，而不只是看到一句话。
+如果后端需要承载“候选协商”之类更复杂的过程，优先做法是让后端把可选择结果转译成当前前端已支持的 `song_options` 类消息，而不是要求前端引入新的 JS 状态层。
 
 ## 存储设计
 
@@ -517,6 +409,9 @@ type MusicAgentHTTPResponse struct {
 - `server/internal/music/qq.go` 继续作为主要音乐搜索与播放链接工具
 - `server/internal/state/conversation.go` 继续提供长期记忆上下文
 - `server/internal/state/store.go` 中的 queue 能力可以暂时复用
+- `frontend/src/services/chatApi.js`
+- `frontend/src/services/musicQueue.js`
+- `frontend/src/services/brainActions.js`
 - `frontend/src/components/player.js` 的播放内核可以继续复用
 
 ### 需要重构或替换
@@ -524,31 +419,28 @@ type MusicAgentHTTPResponse struct {
 - `server/internal/brain/openai.go` 中以 `PlanChat` 为主的单次控制模式
 - `server/internal/planner/planner.go` 中 chat 与 music queue 的混合决策路径
 - 仅靠 `recommend_song` 表达所有音乐意图的方式
-- `frontend/src/services/brainActions.js` 的 action 执行器模式
-- `frontend/src/main.js` 当前集中式脚本结构
-- 前端把候选列表当作一种特殊消息附着在 thread 中的做法
+- 仅靠前端局部逻辑承接候选协商和连续反馈的方式
 
 ## 迁移计划
 
-### Phase 1：建立新 Agent 接口和前端状态层
+### Phase 1：建立新 Agent 内核和状态存储
 
 - 新增 `musicagent` 包
-- 新增 `/api/music-agent/*` 接口
-- 新增前端 `musicAgentApi.js` 和 `musicAgentStore.js`
-- 页面加载先从 `/api/music-agent/session` 恢复状态
+- 新增 `MusicSessionState` 存储
+- 在 planner/gateway 内接入 `RunMusicAgent`
+- 保持现有前端接口不变
 
-### Phase 2：切换主交互到 Agent 会话 UI
+### Phase 2：让现有接口投影 Agent 结果
 
-- 聊天发送改走 `/api/music-agent/message`
-- 候选协商改走 `/api/music-agent/choice`
-- 播放控制改走 `/api/music-agent/control`
-- 删除前端对 `brainActions.js` 的主路径依赖
+- `/api/chat` 返回更稳定的 agent 投影结果
+- `music/queue` 接口反映新的 queue 决策
+- 候选协商通过现有前端可消费的消息和选项形式表达
+- 前端只做最小适配，避免引入新的 JS 架构
 
-### Phase 3：移除旧 chat/action 主路径
+### Phase 3：压缩旧规则分支
 
-- `/api/chat` 仅保留短期 fallback 或测试用途
-- 移除以 `reply + actions` 为中心的前端状态流
-- 由 `MusicDecision + MusicSessionState` 成为前后端共同主语义
+- 把旧的纯规则 chat/action 逻辑降为 fallback
+- 由 `MusicDecision + MusicSessionState` 成为后端主语义
 - 为后续 broadcast narrator 和语音 DJ 扩展留出接口
 
 ## 错误处理
@@ -589,10 +481,10 @@ type MusicAgentHTTPResponse struct {
 
 验证迁移期内：
 
-- 新旧接口可并行存在
-- 前端能从 `/session` 正确恢复当前状态
-- 候选协商不再依赖临时消息拼装
-- 播放和队列展示由 agent 状态稳定驱动
+- 当前前端无需重写即可继续工作
+- `/api/chat` 仍可被现有调用消费
+- `music queue` 接口不回归
+- 候选协商可通过现有消息和选项机制表达
 
 ### 5. 失败恢复测试
 
@@ -618,4 +510,4 @@ type MusicAgentHTTPResponse struct {
 - 用户说“太吵了”“继续这个感觉”“第二个版本”时，系统能连续承接
 - 复杂音乐请求的回复建立在真实工具结果之上，不再假设执行成功
 - queue 不再只是推荐缓存，而成为可持续调整的播放工作区
-- 前端不再依赖 action-only 解释链，而是直接渲染 agent 会话状态
+- 前端无需建立新的 JS 编排体系，仍能承接更强的后端 agent 能力
